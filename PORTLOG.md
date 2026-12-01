@@ -1,0 +1,58 @@
+# Port log (Lean 4.35.0/Mathlib 56a0058 -> Lean 4.33.1/Mathlib 0df444a)
+- `attribute [instance N] <Mathlib names>` lists: names absent in old Mathlib (IsAffineAddMonoid.toHasUniqueDiv/toIsAddFG) dropped from the list (they only lower instance priority of declarations that do not exist).
+- Missing in old: `dite_eq_left/right`, `ite_eq_left/right` -> src/Lib/Compat/DiteEq.lean (root namespace; dite_eq_right/ite_eq_* take the hypothesis explicitly; `import Lib.Compat.DiteEq` added to every file using them).
+- `Matrix.linearIndependent_col_iff_isUnit` (new name) -> src/Lib/Compat/MatrixLinIndep.lean, field version over old `linearIndependent_cols_iff_isUnit`.
+- `IsConcreteLE.not_le_iff_exists` -> `SetLike.not_le_iff_exists` (old name).
+- `DoubleCoset.mk_out_eq_mul` is `∃ h k, h∈H ∧ k∈K ∧ _` in old (new: `∃ h ∈ H, ∃ k ∈ K, _`): destructuring patterns shift (ClassMean). Other call sites may break later.
+- `Functor.Elements` is a Sigma in old Mathlib: `⟨x⟩` -> `⟨_, x⟩`.
+- `norm_mem_spectrum_of_nonneg`: `a` implicit in old (explicit in new).
+- `valuation_liesOver` states with `ramificationIdx'` in old: bridge via `Ideal.ramificationIdx'_eq_ramificationIdx _ _ u.ne_bot` (CoprimeValuation).
+- gcongr in old leaves an extra side goal `1 ≤ 2` first (StickelbergerInteger): close with `· norm_num`.
+- `List.TFAE.out` is 1-indexed in new Mathlib, 0-indexed in old: subtract 1 from both indices (CupProduct, RelativeChains, AmplitudeSums).
+- `IsConcreteLE.le_iff` (new class field) -> src/Lib/Compat/ConcreteLE.lean (from `SetLike.le_def`); `multiplicity_eq_zero_of_not_dvd` -> src/Lib/Compat/MultiplicityZero.lean.
+- `MvPowerSeries.pderiv` takes `R` explicitly in old: `F.pderiv i` -> `MvPowerSeries.pderiv _ i F` (ZerosCostDegree; other unbuilt call sites like `E.pderiv 0` in CM/LocalHeight may need it).
+- `DoubleCoset.eq` has explicit `H K a b` in old: use `(DoubleCoset.eq ..).1` or pass them explicitly.
+- Structure-literal MulChar coe: `simp [MulChar.ext_iff, ..]` leaves a goal in old, close with `; intros; rfl` (CuspidalInnerProduct).
+- `AddSubgroup.tendsto_coe_cofinite_of_isDiscrete` is `..._of_discrete` in old Mathlib (other call sites in Adelic/ClassField/SiegelWeil unbuilt).
+- New `HasUniqueDiv` = old `IsAddTorsionFree`; `prod_le_prod₀` = old `Finset.prod_le_prod`: both in src/Lib/Compat/HasUniqueDiv.lean (import added to all users).
+- `PowerSeries.order_zero_of_isUnit` is `order_zero_of_unit` in old (HodgeFrame). `MeasureTheory.lintegral_map_le f g` takes no measurability arg in old (FlatCharts).
+- `IsIntegral.exists_int_iff_exists_rat` is `(∃ q:ℚ, x = q) ↔ ∃ k:ℤ, x = k` in old (new: Set.range, reversed equations): pass `⟨_, E⟩`, `.symm` the result (GaussSumSign).
+- Interlacing: replaced final `grind [columnOrder.le_degree]` by explicit steps (`change MvPolynomial.coeff _ _ = _` is needed before `rw [coeff_C_mul]`); RootLemma: `congr!; use ..` replaced by explicit by_cases proof (old congr! does not produce the iff goal).
+- `WithZero.inv_exp` absent in old (old `WithZero.exp_neg : exp (-a) = (exp a)⁻¹` is already simp): drop `attribute [-simp] inv_exp` / `-WithZero.inv_exp` (AdeleNorm, FiniteHeisenberg).
+- `Valuation.map`/`isEquiv_map_self_of_strictMono` take `(f : _ →*₀ _) (hf : Monotone f)` / `(f) (H : StrictMono f)` in old (new: bundled `→*₀o` + Injective): pass `g k.monotone` / `g k` (NormalGeneration).
+- `TensorProduct.inductionOn` (new, no zero case; `induction_on` in old has a zero arg) -> src/Lib/Compat/TensorInductionOn.lean (import added to HodgeTateFrame; other `.inductionOn` users on tensors may need it). Compat olean must be built by lake (checked via inlined copy).
+- `Functor.Elements.homMk (y := _) f h` (new) -> `CategoryOfElements.homMk x y f h` (old, explicit x y) (Contraction).
+- `LinearMap.coe_add` absent in old: drop `-LinearMap.coe_add` from simp set (LocalThetaCorrespondence). pderiv/`MvPowerSeries.pderiv _ i f` applies to JetChainRule too.
+- `IsNonarchimedean.add_eq_right_of_lt` takes no `f_neg` arg in old (`hna.add_eq_right_of_lt h_lt`) (RootsOfUnityPoints); `dite_eq_left y.2` with unresolved motive -> `dif_pos y.2` (HeckeGL).
+- Look-ahead (unchecked) from diffing `@[deprecated] alias` lines between the pins (848 renames, 3 hit unbuilt files): `baseChange_eq_lTensor` -> `baseChange_eq_ltensor` (GaloisRep), `HasEnoughRootsOfUnity.exists_isPrimitiveRoot` -> `exists_primitiveRoot` (ComponentBound), `isIntegral_ratCast_iff` -> `IsIntegral.ratCast_iff` (NeatLevel).
+- `Functor.Elements.mk` anonymous-constructor `.mk x` -> `⟨_, x⟩` also inside `congr(..)` terms (MovingKernel).
+- Look-ahead (compat checked, call sites unchecked): `Finset.prod_le_one₀`/`one_le_prod₀`/`prod_lt_prod_of_nonempty₀` = old `Finset.prod_le_one`/`one_le_prod`/`prod_lt_prod_of_nonempty` -> src/Lib/Compat/FinsetProdZero.lean (import added to its 7 users). A sweep of names declared in new Mathlib but absent from old found only these plus `lift_comp_π` (Lefschetz, UniversalPoints; not handled).
+- GrothendieckSymbol: old `simp` already pushes `map_sum`/`map_zsmul` through the goal; dropped the `erw [map_sum, sum_congr ..]` and the following `simp`.
+- `IsCompactElement.exists_finset_of_le_iSup` takes the lattice `α` explicitly in old: add `_` first (RibetFirstOrder; other call sites may need it).
+- OneDeterminant: old `grw [← B, ← B A.starProjection, ...]` with a metavariable `T` in `B` instantiates at the first match (A-term) so the explicit second rewrite fails: use `← B, ← B R, ← sum_add_distrib`.
+- `PowerSeries.derivative` takes the coefficient ring explicitly in old (`d⁄dX _ f`); `MvPowerSeries.inv_pow` absent in old -> src/Lib/Compat/MvPowerSeriesInvPow.lean (LogTheta; checked via inlined copy, olean not yet built).
+- `simp` in old leaves `(↑|Algebra.norm ℚ ↑s|)⁻¹ • ↑↑s • ..` goals in NeatLevel.mem_GU: finish with `erw [DFunLike.congr_fun (Algebra.norm_self ℚ) _, hs]` then `simp [smul_smul, s.ne_zero]`; `IsIntegral.ratCast_iff` confirmed working.
+- EulerAdditionFormula: `E.pderiv 0` inside `apply_fun` -> `MvPowerSeries.pderiv _ 0 E` (the other errors there were fallout from the failed elaboration).
+- `Set.equivOfEq` is `Equiv.setCongr` in old Mathlib (MarkedEqDefinite).
+- Look-ahead (unchecked): `Set.equivOfEq` -> `Equiv.setCongr` also in ChainValuation, ExchangeTheorem, GluedFormTheta.
+- Compat `ite_eq_left id` (inst-implicit Decidable, p unified late as `False → False`) gives "synthesized type class instance is not definitionally equal": use `if_pos id` (implicit Decidable) (TwistedTraceSum). `QuotientGroup.mk_out_eq_mul` was identical in both trees, not the cause.
+- `ite_eq_left h` (compat) cannot unify a `Classical.decPred` instance from `Set.indicator` (old synthesizes `Set.decidableMemProd`): pass the instance explicitly `@ite_eq_left _ _ (Classical.decPred _ _) _ _ h` (GlobalSieve).
+- Lean 4.35 core `ite_eq_left/right`, `dite_eq_left/right` are EXACT twins of old `if_pos/if_neg`, `dif_pos/dif_neg` (same signature, `{h : Decidable c}` implicit). The compat copies in DiteEq.lean differ (inst-implicit Decidable; `dite_eq_right` only for a constant else-branch), which caused instance-mismatch errors (TwistedTraceSum, GlobalSieve, HeckeGL). Do not edit DiteEq (huge rebuild): all call sites in unbuilt files were rewritten to the old twin names (look-ahead, 53 sites; unchecked). For any later failure of this kind use `if_pos` etc. directly.
+- `ite_eq_left rfl ▸ ..` with unresolved Decidable (stuck instance) -> `if_pos rfl ▸ ..` (BallModel, 2 sites).
+- `Finite.to_wellFoundedLT` is a class instance in old: `.wf` for `WellFounded.fix_eq`; `isClosed_of_discreteTopology` (new, Subgroup) is `Subgroup.isClosed_of_discrete` in old (BesselIntegral).
+- `induction` on a Submodule.span/TensorProduct element yields 3 goals (zero, tmul, add) in old; `<;> [a; b]` list needs a leading `simp` for the zero case (EigenQuotient).
+- `isIntegral_algebraMap_iff` takes the injectivity hypothesis explicitly in old (new: `[FaithfulSMul A B]`): pass `(FaithfulSMul.algebraMap_injective A B)`; a simp use otherwise silently does nothing (OneVector). Look for other uses.
+- `Functor.Elements` structure literals `.mk (obj := C) x` / `⟨x⟩` -> `⟨C, x⟩` / `⟨_, x⟩`; the old Subtype-morphism `⟨f, rfl⟩` was already fine (PointwiseTests; the line-80 Bijective mismatch was fallout).
+- `Pi.lift_comp_π` (new) is `Pi.lift_π` (old, same signature `p b`) (Lefschetz; same rename applied unchecked in UniversalPoints).
+- `Functor.Elements` in old: obj/val -> `.1`/`.2`, morphism `.hom.map_val` -> `.2` (Subtype property; `(·.1.2)` for morphisms of double elements), `.mk (obj := ..) v` -> `⟨⟨..⟩, v⟩`; old unifier no longer unfolds `E ⋙ 𝟭 _` to `E` in IntegrationOverLine (isGood_topPoints_of_surjective stubbed).
+- `|π|` not simplified by `simp` in old (no `abs_pi`): add `abs_of_pos Real.pi_pos` to the simp set so `← lt_div_iff₀` fires (ThinClasses, `grw [e, ..]`).
+- IntegrationOverLine `isGood_topPoints_of_surjective` (stub removed): the `E ⋙ 𝟭` / `preimage tautSection` unification mismatch did not need functor rewrites. With the original body, `.mk (obj := ⟨V⟩) v` becomes `⟨⟨⟨d, X.map π a.1.2⟩, X.map π a.2⟩, ...⟩` (d = target of π, from `fun d ⟨π, k⟩`) and `(·.hom.map_val)` becomes `(·.1.2)`; it compiles clean in a scratch check (no sorry, axioms standard).
+- ThetaProducts: `pderiv x f` (2 sites) -> `MvPowerSeries.pderiv _ x f`; the later errors (use, projections) were fallout.
+- NormalizationPullback: `(c := ⟨q.1⟩)` -> `⟨_, q.1⟩` (Elements Sigma); old `simp` after `erw [..] <;> simp [..]` also closes the `?_` side goal, so the following `exact ψ.1.hom.map_one` was dropped (it then ran on the wrong goal: "Unknown identifier ψ"). Line-504 guess `H ⟨g c, _⟩` was fine.
+- JetDivisibility (norm_schurJet_le): final `simp [z, linSubst, ..]` leaves a goal differing only by `(algebraMap ∘ y) a` vs `↑(y a)` in old; close with `rfl`.
+- BlockBound: old `DoubleCoset.eq H K a b` has explicit args (use a local implicit `dcEq` wrapper); `mk_out_eq_mul` old is `∃ h k, h∈H ∧ k∈K ∧ _` so `choose g k hη hk h` / pattern `⟨v, a, b, o⟩`; an `⟨_, one_mem _, ..⟩` witness needed the explicit `a⁻¹.2`.
+- LinePointClass: old `simp` already applies `AddMonoidAlgebra.lift_single`; dropped the `erw [lift_single]`, the second `simp`, `AlgHom.commutes` and the trailing `rfl` (`erw [teichmullerLift_epsTilt]` closes the goal).
+- GaloisRep: old `simp [constMap]` already closes the goal, dropped trailing `rfl`; `baseChange_eq_ltensor` look-ahead confirmed working.
+- LiftCharacters (lastColDatum_conj_ne_zero_iff): old simp/grind leave WithZero ℤᵐ⁰ facts `exp 1 * x ≤ 1 ↔ x ≤ (exp 1)⁻¹` etc. unknown to grind: pass them as explicit `show ∀ x : ℤᵐ⁰, ..` lemmas to grind; the last `simp [← v_conjLoc ..]` stops short, finish with `intros` + `simp only [I]` for `x * exp 1 ≤ 1 ↔ x ≤ (exp 1)⁻¹`.
+- BandLimits (hasBandLimits_of_isCutBessel, whnf timeout even at 16M heartbeats): `memLp_indicator_iff_restrict` takes `(hs : MeasurableSet s)` in old (new: `NullMeasurableSet s μ`); passing `hs.nullMeasurableSet` made old unification diverge in whnf instead of failing. `hs.nullMeasurableSet` -> `hs`; the lemma then elaborates in ~40 s at 4M. Found by cutting the proof at successive steps with `all_goals sorry` (probe with the step: >13 min; without: 24 s). Signature changes can show up as timeouts, not type errors. No other unbuilt file uses `.nullMeasurableSet`.
+- FitTwistsExist: old `push_cast [↓log_of_nat_eq_posLog, ...]` already closes the `-1 ≤ ↑n` side goal, so `any_goals exact neg_one_lt_zero.le.trans (Nat.cast_nonneg _)` fails on all goals; dropped that line.

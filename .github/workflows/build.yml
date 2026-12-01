@@ -1,0 +1,82 @@
+# Builds the port from source on a GitHub-hosted runner, checks the axiom lists of the five theorems, and publishes
+# the compiled .olean files as a release (with their SHA-256 and a build provenance attestation).
+# A run that hits the time limit saves its partial build; running the workflow again on the same commit continues it.
+name: build
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+concurrency:
+  group: build-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disk space and swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 12G /mnt/extra.swap && sudo chmod 600 /mnt/extra.swap && sudo mkswap /mnt/extra.swap && sudo swapon /mnt/extra.swap
+          nproc; free -g; df -h / /mnt
+      - name: Lean toolchain
+        run: |
+          curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Partial build of this commit, if an earlier run saved one
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: build-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: build-${{ github.sha }}-
+      - name: Mathlib cache
+        run: lake exe cache get
+      - name: Build
+        id: build
+        run: |
+          ( peak=0; while sleep 20; do u=$(free -m | awk '/^Mem:/{print $3}'); s=$(free -m | awk '/^Swap:/{print $3}'); t=$((u + s)); [ "$t" -gt "$peak" ] && peak=$t && echo "$peak" > /tmp/peak_mb; done ) &
+          start=$(date +%s)
+          rc=0; timeout 300m lake build > build.log 2>&1 || rc=$?
+          echo "exit code $rc after $(( ($(date +%s) - start) / 60 )) minutes; peak memory + swap in use: $(cat /tmp/peak_mb 2>/dev/null) MB"
+          grep -c '^✔' build.log || true
+          grep -E '^(✖|error)' build.log | head -40 || true
+          tail -5 build.log
+          exit $rc
+      - name: Save the build so far
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake/build
+          key: build-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Axioms of the five theorems
+        run: |
+          lake env lean scripts/PrintAxioms.lean | tee axioms.txt
+          tr '\n' ' ' < axioms.txt | grep -o "depends on axioms: \[[^]]*\]" | sed 's/  */ /g' | sort | uniq -c | tee axiom-sets.txt
+          [ "$(wc -l < axiom-sets.txt)" = 1 ] && grep -q '^ *5 depends on axioms: \[propext, Classical.choice, Quot.sound\]$' axiom-sets.txt
+      - name: Package the compiled modules
+        run: |
+          ( cd .lake/build/lib/lean && find . -name '*.olean' | LC_ALL=C sort | tar --no-recursion --owner=0 --group=0 --numeric-owner --mtime=@0 -cf - -T - ) | zstd -10 -T0 -q -o grh-port-oleans.tar.zst
+          sha256sum grh-port-oleans.tar.zst | tee grh-port-oleans.tar.zst.sha256
+          ls -l grh-port-oleans.tar.zst
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: grh-port-oleans.tar.zst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs
+          path: |
+            build.log
+            axioms.txt
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="oleans-${GITHUB_SHA::12}"
+          gh release create "$tag" grh-port-oleans.tar.zst grh-port-oleans.tar.zst.sha256 axioms.txt --target "$GITHUB_SHA" \
+            --title "Compiled modules for ${GITHUB_SHA::12}" \
+            --notes "Built by this repository's build workflow (run $GITHUB_RUN_ID) from commit $GITHUB_SHA with Lean v4.33.1 and Mathlib 0df444a. Contents: the .olean files of .lake/build/lib/lean. The axiom lists printed by scripts/PrintAxioms.lean are in axioms.txt."
